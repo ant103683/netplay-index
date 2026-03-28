@@ -10,6 +10,7 @@ TEST_MODULES = [
     "netplay_index.tests.test_admin",
     "netplay_index.tests.test_api",
     "netplay_index.tests.test_database",
+    "netplay_index.tests.test_region",
     "netplay_index.tests.test_metrics",
     "netplay_index.tests.test_redirect",
 ]

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Main module"""
 
+import logging
 import os
 
 import tornado.ioloop
@@ -10,6 +11,9 @@ from tornado.web import RequestHandler
 import netplay_index.api as api
 import netplay_index.login as login
 import netplay_index.database as database
+import netplay_index.region_resolver as region_resolver
+import netplay_index.settings as settings
+import netplay_index.trusted_proxy as trusted_proxy
 import netplay_index.util as util
 import netplay_index.admin as admin
 import netplay_index.metrics as metrics
@@ -34,6 +38,9 @@ def make_app():
     if not database.initialize():
         return None
 
+    trusted_proxy.reload_extractor()
+    region_resolver.reload_resolver()
+
     return tornado.web.Application(
         [
             (r"/", MainHandler),
@@ -54,6 +61,10 @@ def make_app():
 
 
 def main():
+    logging.basicConfig(
+        level=getattr(logging, settings.LOG_LEVEL.upper(), logging.INFO),
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
     parse_command_line()
 
     APP = make_app()

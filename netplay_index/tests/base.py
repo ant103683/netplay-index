@@ -7,6 +7,7 @@ import tornado.util
 from tornado.testing import AsyncHTTPTestCase
 
 import netplay_index.__main__ as netplay_index
+import netplay_index.region_resolver as region_resolver
 import netplay_index.settings as settings
 import netplay_index.sessions as sessions
 
@@ -19,7 +20,17 @@ class NetPlayIndexTest(AsyncHTTPTestCase):
     def get_app(self):
         # This greatly speeds up running tests
         settings.LOGIN_ATTEMPT_DELAY = 0
+        settings.REGION_CATALOG_PATH = "testdata/region_catalog.json"
+        settings.REGION_OVERRIDES_PATH = "testdata/region_overrides.json"
+        settings.GEOIP_STATIC_MAP_PATH = "testdata/geoip_static_map.json"
+        settings.GEOIP_CITY_DATABASE_PATH = None
+        settings.TRUSTED_PROXY_CIDRS = ["127.0.0.1/32", "::1/128"]
+        sessions.SESSIONS.clear()
+        sessions.HOSTS.clear()
+        sessions.REGIONS.clear()
         app = netplay_index.make_app()
+        database.geoip_cache_clear()
+        region_resolver.reload_resolver()
 
         # Many tests require a session to perform actions on
         session = {
@@ -50,7 +61,8 @@ class NetPlayIndexTest(AsyncHTTPTestCase):
     def generate_session(self, timestamp=time.time()):
         return {
             "name": "My Server",
-            "region": "EU",
+            "region": "guangdong",
+            "region_raw": "广东",
             "method": "traversal",
             "password": False,
             "in_game": True,
@@ -59,6 +71,12 @@ class NetPlayIndexTest(AsyncHTTPTestCase):
             "player_count": 2,
             "game": "Some Game",
             "version": "5.0-666",
+            "region_display": "广东",
+            "region_source": "alias",
+            "region_confidence": 0.4,
+            "resolved_at": int(timestamp),
+            "resolved_provider": "region_raw_alias",
+            "geoip_cache_hit": False,
             "timestamp": timestamp,
         }
 

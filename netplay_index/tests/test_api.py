@@ -7,6 +7,7 @@ from tornado.testing import gen_test
 
 from netplay_index.tests.base import NetPlayIndexTest
 import netplay_index.sessions as sessions
+import netplay_index.region_resolver as region_resolver
 import netplay_index.settings as settings
 import netplay_index.database as database
 
@@ -54,7 +55,7 @@ class ListTest(NetPlayIndexTest):
     def test_valid_request(self):
         response = yield self.http_client.fetch(
             self.get_url(
-                "/v0/list?name=server&region=EU&version=5.0-666&password=1&in_game=0&game=some"
+                "/v0/list?name=server&region=guangdong&version=5.0-666&password=1&in_game=0&game=some"
             )
         )
         self.assertEqual(response.code, 200)
@@ -70,7 +71,7 @@ class ListTest(NetPlayIndexTest):
             "PARSE_ERROR",
             {
                 "request": self.get_url(
-                    "/v0/list?name=foo&region=EU&version=5.0-666&password=bad&in_game=bad&game=foo"
+                    "/v0/list?name=foo&region=guangdong&version=5.0-666&password=bad&in_game=bad&game=foo"
                 )
             },
         )
@@ -82,7 +83,7 @@ class SessionAddTest(NetPlayIndexTest):
     def build_url(
         self,
         name="test",
-        region="EU",
+        region="广东",
         game="None",
         in_game="1",
         password="1",
@@ -113,11 +114,6 @@ class SessionAddTest(NetPlayIndexTest):
         # MISSING_PARAMETER
         yield self.bad_request(
             400, "MISSING_PARAMETER", {"request": self.get_url("/v0/session/add")}
-        )
-
-        # BAD_REGEION
-        yield self.bad_request(
-            400, "BAD_REGION", {"request": self.build_url(region="??")}
         )
 
         # PARSE_ERROR
@@ -186,6 +182,140 @@ class SessionAddTest(NetPlayIndexTest):
             {"request": self.build_url(), "headers": {"X-Real-IP": "1.1.1.1"}},
         )
 
+    @gen_test
+    def test_request_ip_geoip_resolution(self):
+        response = yield self.http_client.fetch(
+            self.build_url(region="CN", server_id="NOT_AN_IP", method="traversal"),
+            headers={"X-Real-IP": "1.1.1.1"},
+        )
+        self.assertEqual(response.code, 200)
+
+        body = json.loads(response.body)
+        session = sessions.get_entry(body["secret"])
+
+        self.assertEqual(session["region"], "guangdong")
+        self.assertEqual(session["region_raw"], "CN")
+        self.assertEqual(session["region_display"], "广东")
+        self.assertEqual(session["region_source"], "geoip_request_ip")
+        self.assertEqual(session["requester_public_ip"], "1.1.1.1")
+
+    @gen_test
+    def test_direct_password_room_uses_request_ip(self):
+        response = yield self.http_client.fetch(
+            self.build_url(
+                region="EA",
+                server_id="ENCRYPTED_SERVER_ID",
+                method="direct",
+                password="1",
+            ),
+            headers={"X-Real-IP": "1.1.1.1"},
+        )
+        self.assertEqual(response.code, 200)
+
+        body = json.loads(response.body)
+        session = sessions.get_entry(body["secret"])
+
+        self.assertEqual(session["region"], "guangdong")
+        self.assertEqual(session["region_source"], "geoip_request_ip")
+        self.assertTrue(session["password"])
+
+    @gen_test
+    def test_request_ip_override_wins(self):
+        response = yield self.http_client.fetch(
+            self.build_url(region="广东", server_id="8.8.8.8"),
+            headers={"X-Real-IP": "5.5.5.5"},
+        )
+        self.assertEqual(response.code, 200)
+
+        body = json.loads(response.body)
+        session = sessions.get_entry(body["secret"])
+        self.assertEqual(session["region"], "shanghai")
+        self.assertEqual(session["region_source"], "override")
+
+    @gen_test
+    def test_direct_server_id_geoip_fallback(self):
+        response = yield self.http_client.fetch(
+            self.build_url(region="EA", server_id="8.8.8.8", method="direct")
+        )
+        self.assertEqual(response.code, 200)
+
+        body = json.loads(response.body)
+        session = sessions.get_entry(body["secret"])
+        self.assertEqual(session["region"], "beijing")
+        self.assertEqual(session["region_source"], "geoip_server_id")
+
+    @gen_test
+    def test_alias_and_unknown_fallback(self):
+        alias_response = yield self.http_client.fetch(self.build_url(region="广东"))
+        self.assertEqual(alias_response.code, 200)
+        alias_body = json.loads(alias_response.body)
+        alias_session = sessions.get_entry(alias_body["secret"])
+        self.assertEqual(alias_session["region"], "guangdong")
+        self.assertEqual(alias_session["region_source"], "alias")
+
+        unknown_response = yield self.http_client.fetch(self.build_url(region="CN"))
+        self.assertEqual(unknown_response.code, 200)
+        unknown_body = json.loads(unknown_response.body)
+        unknown_session = sessions.get_entry(unknown_body["secret"])
+        self.assertEqual(unknown_session["region"], "unknown")
+        self.assertEqual(unknown_session["region_source"], "unknown")
+
+        numeric_response = yield self.http_client.fetch(self.build_url(region="5"))
+        self.assertEqual(numeric_response.code, 200)
+        numeric_body = json.loads(numeric_response.body)
+        numeric_session = sessions.get_entry(numeric_body["secret"])
+        self.assertEqual(numeric_session["region"], "unknown")
+        self.assertEqual(numeric_session["region_source"], "unknown")
+
+    @gen_test
+    def test_geoip_failure_still_allows_publish(self):
+        old_static_map_path = settings.GEOIP_STATIC_MAP_PATH
+        settings.GEOIP_STATIC_MAP_PATH = None
+        region_resolver.reload_resolver()
+
+        try:
+            response = yield self.http_client.fetch(
+                self.build_url(region="EA", server_id="NOT_AN_IP", method="traversal"),
+                headers={"X-Real-IP": "9.9.9.9"},
+            )
+        finally:
+            settings.GEOIP_STATIC_MAP_PATH = old_static_map_path
+            region_resolver.reload_resolver()
+
+        self.assertEqual(response.code, 200)
+        body = json.loads(response.body)
+        session = sessions.get_entry(body["secret"])
+        self.assertEqual(session["region"], "unknown")
+        self.assertEqual(session["region_source"], "unknown")
+
+    @gen_test
+    def test_list_keeps_compat_fields_and_filters(self):
+        add_response = yield self.http_client.fetch(
+            self.build_url(region="CN", password="1"),
+            headers={"X-Real-IP": "2.2.2.2"},
+        )
+        self.assertEqual(add_response.code, 200)
+
+        list_response = yield self.http_client.fetch(
+            self.get_url("/v0/list?version=5.0-666&password=1&region=shanghai")
+        )
+        self.assertEqual(list_response.code, 200)
+
+        body = json.loads(list_response.body)
+        self.assertEqual(body["status"], "OK")
+        self.assertGreaterEqual(len(body["sessions"]), 1)
+
+        matching_session = None
+        for session in body["sessions"]:
+            if session["name"] == "test":
+                matching_session = session
+                break
+
+        self.assertIsNotNone(matching_session)
+        self.assertEqual(matching_session["region"], "shanghai")
+        self.assertEqual(matching_session["region_display"], "上海")
+        self.assertNotIn("requester_public_ip", matching_session)
+
 
 class SessionActiveTest(NetPlayIndexTest):
     """Tests for session/active"""
@@ -250,6 +380,29 @@ class SessionActiveTest(NetPlayIndexTest):
         body = json.loads(response.body)
 
         self.assertEqual(body["status"], "OK")
+
+    @gen_test
+    def test_unknown_region_can_be_backfilled(self):
+        session = self.generate_session()
+        session["region"] = "unknown"
+        session["region_raw"] = "CN"
+        session["region_source"] = "unknown"
+        session["region_display"] = "未知"
+        secret = sessions.add_entry(session, "127.0.0.1")
+
+        response = yield self.http_client.fetch(
+            self.get_url(
+                "/v0/session/active?secret={}&player_count=10&game=foo&in_game=1".format(
+                    secret
+                )
+            ),
+            headers={"X-Real-IP": "1.1.1.1"},
+        )
+        self.assertEqual(response.code, 200)
+
+        updated = sessions.get_entry(secret)
+        self.assertEqual(updated["region"], "guangdong")
+        self.assertEqual(updated["region_source"], "geoip_request_ip")
 
 
 class SessionRemoveTest(NetPlayIndexTest):

@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "default_unknown": "unknown",
+  "regions": [
+    {
+      "id": "unknown",
+      "display": "未知",
+      "aliases": ["unknown", "未知"]
+    },
+    {
+      "id": "beijing",
+      "display": "北京",
+      "aliases": ["北京", "北京市", "beijing", "bj"]
+    },
+    {
+      "id": "shanghai",
+      "display": "上海",
+      "aliases": ["上海", "上海市", "shanghai", "sh", "沪"]
+    },
+    {
+      "id": "guangdong",
+      "display": "广东",
+      "aliases": ["广东", "广东省", "guangdong", "gd", "广州"]
+    },
+    {
+      "id": "sichuan",
+      "display": "四川",
+      "aliases": ["四川", "四川省", "sichuan", "sc"]
+    }
+  ]
+}

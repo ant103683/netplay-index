@@ -1,18 +1,20 @@
 """Handle API requests"""
 
+import logging
 import re
 import time
 
 from tornado.web import RequestHandler
 
-from netplay_index.util import check_origin, generate_secret, get_ip
-import netplay_index
+from netplay_index.util import check_origin, get_ip, get_public_ip
 import netplay_index.database as database
+import netplay_index.region_resolver as region_resolver
 import netplay_index.settings as settings
 import netplay_index.sessions as sessions
 import netplay_index.metrics as metrics
 
 LAST_SESSION_CLEANUP = 0
+LOGGER = logging.getLogger(__name__)
 
 
 def _cleanup_sessions():
@@ -46,13 +48,26 @@ def _filter_string(sessions, key, value, match=False):
 class Handler(RequestHandler):
     """Handler for all API requests"""
 
+    def _apply_region_resolution(self, session, request_public_ip):
+        resolution = region_resolver.get_resolver().resolve(session, request_public_ip)
+        session["region"] = resolution.region
+        session["region_display"] = resolution.region_display
+        session["region_raw"] = resolution.region_raw
+        session["region_source"] = resolution.region_source
+        session["region_confidence"] = resolution.region_confidence
+        session["resolved_at"] = resolution.resolved_at
+        session["resolved_provider"] = resolution.resolved_provider
+        session["requester_public_ip"] = resolution.requester_public_ip
+        session["geoip_cache_hit"] = resolution.geoip_cache_hit
+
+        return resolution
+
     def session_add(self):
         """Adds a new session"""
 
-        if (
-            sessions.get_host_session_count(get_ip(self))
-            >= settings.MAXIMUM_SESSIONS_PER_HOST
-        ):
+        ip = get_ip(self)
+
+        if sessions.get_host_session_count(ip) >= settings.MAXIMUM_SESSIONS_PER_HOST:
             self.write({"status": "TOO_MANY_SESSIONS"})
             self.set_status(429)
             return
@@ -84,16 +99,6 @@ class Handler(RequestHandler):
                 self.set_status(400)
                 return
 
-        if new_session["region"] not in settings.VALID_REGIONS:
-            self.write({"status": "BAD_REGION"})
-            self.set_status(400)
-            return
-
-        if not 0 < int(new_session["port"]) <= 65535:
-            self.write({"status": "BAD_PORT"})
-            self.set_status(400)
-            return
-
         if new_session["method"] not in ["direct", "traversal"]:
             self.write({"status": "BAD_METHOD"})
             self.set_status(400)
@@ -112,8 +117,27 @@ class Handler(RequestHandler):
             self.set_status(400)
             return
 
-        ip = get_ip(self)
+        if not 0 < new_session["port"] <= 65535:
+            self.write({"status": "BAD_PORT"})
+            self.set_status(400)
+            return
+
+        new_session["region_raw"] = new_session["region"]
+        request_public_ip = get_public_ip(self)
+        resolution = self._apply_region_resolution(new_session, request_public_ip)
         secret = sessions.add_entry(new_session, ip)
+
+        LOGGER.info(
+            "session/add ok name=%r method=%s game=%r port=%s request_ip_found=%s region=%s region_source=%s geoip_cache_hit=%s",
+            new_session["name"],
+            new_session["method"],
+            new_session["game"],
+            new_session["port"],
+            request_public_ip is not None,
+            resolution.region,
+            resolution.region_source,
+            resolution.geoip_cache_hit,
+        )
 
         self.write({"status": "OK", "secret": secret})
 
@@ -148,6 +172,19 @@ class Handler(RequestHandler):
             self.set_status(400)
             return
 
+        if sessions.SESSIONS[secret].get("region") == "unknown":
+            request_public_ip = get_public_ip(self)
+            if request_public_ip is not None:
+                resolution = self._apply_region_resolution(
+                    sessions.SESSIONS[secret], request_public_ip
+                )
+                LOGGER.info(
+                    "session/active region backfill name=%r region=%s source=%s",
+                    sessions.SESSIONS[secret].get("name"),
+                    resolution.region,
+                    resolution.region_source,
+                )
+
         self.write({"status": "OK"})
 
     def session_remove(self):
@@ -179,7 +216,7 @@ class Handler(RequestHandler):
         version = self.get_argument("version", default=None)
         in_game = self.get_argument("in_game", default=None)
 
-        filtered_sessions = list(sessions.get_all().values())
+        filtered_sessions = sessions.get_public()
 
         if name is not None:
             filtered_sessions = _filter_string(filtered_sessions, "name", name, True)
@@ -188,7 +225,12 @@ class Handler(RequestHandler):
             filtered_sessions = _filter_string(filtered_sessions, "game", game, True)
 
         if region is not None:
-            filtered_sessions = _filter_string(filtered_sessions, "region", region)
+            normalized_region = region_resolver.get_resolver().normalize_filter_region(
+                region
+            )
+            filtered_sessions = _filter_string(
+                filtered_sessions, "region", normalized_region
+            )
 
         if version is not None:
             filtered_sessions = _filter_string(filtered_sessions, "version", version)

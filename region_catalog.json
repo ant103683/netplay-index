@@ -1,0 +1,181 @@
+{
+  "version": 1,
+  "default_unknown": "unknown",
+  "regions": [
+    {
+      "id": "unknown",
+      "display": "未知",
+      "aliases": ["unknown", "未知", "unk"]
+    },
+    {
+      "id": "beijing",
+      "display": "北京",
+      "aliases": ["北京", "北京市", "beijing", "bj", "peking"]
+    },
+    {
+      "id": "tianjin",
+      "display": "天津",
+      "aliases": ["天津", "天津市", "tianjin", "tj"]
+    },
+    {
+      "id": "hebei",
+      "display": "河北",
+      "aliases": ["河北", "河北省", "hebei", "hb"]
+    },
+    {
+      "id": "shanxi",
+      "display": "山西",
+      "aliases": ["山西", "山西省", "shanxi", "sx"]
+    },
+    {
+      "id": "inner_mongolia",
+      "display": "内蒙古",
+      "aliases": ["内蒙古", "内蒙古自治区", "inner mongolia", "innermongolia", "nm"]
+    },
+    {
+      "id": "liaoning",
+      "display": "辽宁",
+      "aliases": ["辽宁", "辽宁省", "liaoning", "ln"]
+    },
+    {
+      "id": "jilin",
+      "display": "吉林",
+      "aliases": ["吉林", "吉林省", "jilin", "jl"]
+    },
+    {
+      "id": "heilongjiang",
+      "display": "黑龙江",
+      "aliases": ["黑龙江", "黑龙江省", "heilongjiang", "hlj"]
+    },
+    {
+      "id": "shanghai",
+      "display": "上海",
+      "aliases": ["上海", "上海市", "shanghai", "sh", "沪"]
+    },
+    {
+      "id": "jiangsu",
+      "display": "江苏",
+      "aliases": ["江苏", "江苏省", "jiangsu", "js"]
+    },
+    {
+      "id": "zhejiang",
+      "display": "浙江",
+      "aliases": ["浙江", "浙江省", "zhejiang", "zj"]
+    },
+    {
+      "id": "anhui",
+      "display": "安徽",
+      "aliases": ["安徽", "安徽省", "anhui", "ah"]
+    },
+    {
+      "id": "fujian",
+      "display": "福建",
+      "aliases": ["福建", "福建省", "fujian", "fj"]
+    },
+    {
+      "id": "jiangxi",
+      "display": "江西",
+      "aliases": ["江西", "江西省", "jiangxi", "jx"]
+    },
+    {
+      "id": "shandong",
+      "display": "山东",
+      "aliases": ["山东", "山东省", "shandong", "sd"]
+    },
+    {
+      "id": "henan",
+      "display": "河南",
+      "aliases": ["河南", "河南省", "henan", "ha"]
+    },
+    {
+      "id": "hubei",
+      "display": "湖北",
+      "aliases": ["湖北", "湖北省", "hubei"]
+    },
+    {
+      "id": "hunan",
+      "display": "湖南",
+      "aliases": ["湖南", "湖南省", "hunan", "hn"]
+    },
+    {
+      "id": "guangdong",
+      "display": "广东",
+      "aliases": ["广东", "广东省", "guangdong", "gd", "广州", "canton"]
+    },
+    {
+      "id": "guangxi",
+      "display": "广西",
+      "aliases": ["广西", "广西壮族自治区", "guangxi", "gx"]
+    },
+    {
+      "id": "hainan",
+      "display": "海南",
+      "aliases": ["海南", "海南省", "hainan", "hi"]
+    },
+    {
+      "id": "chongqing",
+      "display": "重庆",
+      "aliases": ["重庆", "重庆市", "chongqing", "cq"]
+    },
+    {
+      "id": "sichuan",
+      "display": "四川",
+      "aliases": ["四川", "四川省", "sichuan", "sc"]
+    },
+    {
+      "id": "guizhou",
+      "display": "贵州",
+      "aliases": ["贵州", "贵州省", "guizhou", "gz"]
+    },
+    {
+      "id": "yunnan",
+      "display": "云南",
+      "aliases": ["云南", "云南省", "yunnan", "yn"]
+    },
+    {
+      "id": "tibet",
+      "display": "西藏",
+      "aliases": ["西藏", "西藏自治区", "tibet", "xizang", "xz"]
+    },
+    {
+      "id": "shaanxi",
+      "display": "陕西",
+      "aliases": ["陕西", "陕西省", "shaanxi", "sn"]
+    },
+    {
+      "id": "gansu",
+      "display": "甘肃",
+      "aliases": ["甘肃", "甘肃省", "gansu", "gs"]
+    },
+    {
+      "id": "qinghai",
+      "display": "青海",
+      "aliases": ["青海", "青海省", "qinghai", "qh"]
+    },
+    {
+      "id": "ningxia",
+      "display": "宁夏",
+      "aliases": ["宁夏", "宁夏回族自治区", "ningxia", "nx"]
+    },
+    {
+      "id": "xinjiang",
+      "display": "新疆",
+      "aliases": ["新疆", "新疆维吾尔自治区", "xinjiang", "xj"]
+    },
+    {
+      "id": "hong_kong",
+      "display": "香港",
+      "aliases": ["香港", "香港特别行政区", "hong kong", "hongkong", "hk"]
+    },
+    {
+      "id": "macau",
+      "display": "澳门",
+      "aliases": ["澳门", "澳门特别行政区", "macau", "macao", "mo"]
+    },
+    {
+      "id": "taiwan",
+      "display": "台湾",
+      "aliases": ["台湾", "taiwan", "tw"]
+    }
+  ]
+}

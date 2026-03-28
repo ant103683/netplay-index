@@ -20,6 +20,24 @@ SESSION_MAX_STRING_LENGTH = 64
 MAXIMUM_SESSIONS_PER_HOST = 5
 
 GEOIP_DATABASE_PATH = os.environ.get("GEOIP_DATABASE_PATH", "GeoLite2-Country.mmdb")
+GEOIP_CITY_DATABASE_PATH = os.environ.get("GEOIP_CITY_DATABASE_PATH")
+GEOIP_STATIC_MAP_PATH = os.environ.get("GEOIP_STATIC_MAP_PATH")
+GEOIP_TIMEOUT_SECONDS = float(os.environ.get("GEOIP_TIMEOUT_SECONDS", "1.5"))
+GEOIP_CACHE_TTL_SECONDS = int(
+    os.environ.get("GEOIP_CACHE_TTL_SECONDS", str(14 * 24 * 60 * 60))
+)
+
+REGION_CATALOG_PATH = os.environ.get("REGION_CATALOG_PATH", "region_catalog.json")
+REGION_OVERRIDES_PATH = os.environ.get(
+    "REGION_OVERRIDES_PATH", "region_overrides.json"
+)
+
+_trusted_proxy_value = os.environ.get("TRUSTED_PROXY_CIDRS", "127.0.0.1/32,::1/128")
+TRUSTED_PROXY_CIDRS = [
+    value.strip() for value in _trusted_proxy_value.split(",") if value.strip()
+]
+
+LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO")
 
 ## Login
 

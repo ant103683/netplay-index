@@ -70,6 +70,14 @@ CREATE TABLE IF NOT EXISTS blacklist
 """
     )
 
+    cur.execute(
+        """
+CREATE TABLE IF NOT EXISTS geoip_cache
+(ip TEXT PRIMARY KEY, region TEXT, region_display TEXT, source TEXT,
+ provider TEXT, updated_at INTEGER, expires_at INTEGER)
+"""
+    )
+
     print("Initialized database successfully.")
 
     return True
@@ -289,3 +297,61 @@ def is_string_blacklisted(string):
             return True
 
     return False
+
+
+def geoip_cache_get(ip, now=None):
+    """Get a cached GeoIP resolution if still valid"""
+    cur = _get_cursor()
+
+    cur.execute(
+        """
+SELECT ip, region, region_display, source, provider, updated_at, expires_at
+FROM geoip_cache WHERE ip=?""",
+        [ip],
+    )
+
+    row = cur.fetchone()
+    if row is None:
+        return None
+
+    cache_entry = {
+        "ip": row[0],
+        "region": row[1],
+        "region_display": row[2],
+        "source": row[3],
+        "provider": row[4],
+        "updated_at": row[5],
+        "expires_at": row[6],
+    }
+
+    if now is not None and cache_entry["expires_at"] is not None:
+        if cache_entry["expires_at"] <= now:
+            cur.execute("DELETE FROM geoip_cache WHERE ip=?", [ip])
+            _commit()
+            return None
+
+    return cache_entry
+
+
+def geoip_cache_upsert(
+    ip, region, region_display, source, provider, updated_at, expires_at
+):
+    """Insert or update a cached GeoIP resolution"""
+    cur = _get_cursor()
+
+    cur.execute(
+        """
+INSERT OR REPLACE INTO geoip_cache
+(ip, region, region_display, source, provider, updated_at, expires_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        [ip, region, region_display, source, provider, updated_at, expires_at],
+    )
+
+    _commit()
+
+
+def geoip_cache_clear():
+    """Remove all GeoIP cache entries"""
+    cur = _get_cursor()
+    cur.execute("DELETE FROM geoip_cache")
+    _commit()

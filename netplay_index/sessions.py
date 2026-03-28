@@ -67,3 +67,15 @@ def regions():
 
 def get_host_session_count(ip):
     return list(HOSTS.values()).count(ip)
+
+
+def get_public():
+    """Return public-safe session payloads"""
+    public_sessions = []
+
+    for session in SESSIONS.values():
+        public_session = dict(session)
+        public_session.pop("requester_public_ip", None)
+        public_sessions.append(public_session)
+
+    return public_sessions
