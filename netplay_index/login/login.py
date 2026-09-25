@@ -6,6 +6,7 @@ from tornado.web import RequestHandler
 
 import netplay_index.database as database
 import netplay_index.settings as settings
+import netplay_index.trusted_proxy as trusted_proxy
 from netplay_index.login import throttle
 from netplay_index.util import get_ip
 
@@ -70,7 +71,16 @@ class Login(RequestHandler):
             )
             return
 
-        if settings.COOKIE_SECURE and self.request.protocol != "https":
+        # The scheme is resolved through the trusted-proxy helper rather than
+        # read straight off self.request.protocol: Tornado only ever sees the
+        # last hop, which is plain HTTP when nginx terminates TLS and forwards
+        # over loopback. Reading the raw attribute would refuse every login on
+        # an HTTPS deployment -- the guard would fail closed forever instead of
+        # protecting anything.
+        if (
+            settings.COOKIE_SECURE
+            and trusted_proxy.get_request_scheme(self.request) != "https"
+        ):
             # Fail closed, and loudly. Setting a Secure cookie over plain HTTP
             # produces a session the browser never sends back, which is
             # indistinguishable from a wrong password and wastes an afternoon
@@ -80,7 +90,8 @@ class Login(RequestHandler):
                 "login.html",
                 error=(
                     "Refusing to sign in over plain HTTP. Serve the console "
-                    "over HTTPS, or set COOKIE_SECURE=0 to accept the risk."
+                    "over HTTPS and have the proxy forward X-Forwarded-Proto, "
+                    "or set COOKIE_SECURE=0 to accept the risk."
                 ),
                 ajax=False,
             )

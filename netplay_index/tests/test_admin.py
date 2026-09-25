@@ -10,6 +10,7 @@ from netplay_index.tests.base import NetPlayIndexTest
 import netplay_index.database as database
 import netplay_index.sessions as sessions
 import netplay_index.settings as settings
+import netplay_index.trusted_proxy as trusted_proxy
 from netplay_index.login import throttle
 
 
@@ -424,16 +425,18 @@ class LoginHardeningTest(NetPlayIndexTest):
     def _xsrf(body):
         return BeautifulSoup(body, "html.parser").find(attrs={"name": "_xsrf"})["value"]
 
-    async def _attempt(self, username, password):
+    async def _attempt(self, username, password, extra_headers=None):
         """Post one login attempt and hand back the raw response."""
         page = await self.http_client.fetch(self.get_url("/login"))
         xsrf = self._xsrf(page.body)
+        headers = {"Cookie": "_xsrf={}".format(xsrf)}
+        headers.update(extra_headers or {})
         return await self.http_client.fetch(
             self.get_url("/login"),
             method="POST",
             follow_redirects=False,
             raise_error=False,
-            headers={"Cookie": "_xsrf={}".format(xsrf)},
+            headers=headers,
             body="_xsrf={}&username={}&password={}".format(xsrf, username, password),
         )
 
@@ -513,3 +516,48 @@ class LoginHardeningTest(NetPlayIndexTest):
         finally:
             settings.COOKIE_SECURE = False
             database.delete_login("cleartext_user")
+
+    @gen_test
+    def test_a_trusted_proxy_may_assert_https(self):
+        """TLS terminated by nginx must not look like a cleartext login.
+
+        Tornado only sees the loopback hop, which is plain HTTP, so without
+        honouring X-Forwarded-Proto from a trusted peer the guard above would
+        refuse every login on an HTTPS deployment.
+        """
+        database.add_login("proxied_user", "abc", sysop=True)
+        settings.COOKIE_SECURE = True
+        # tests/base.py already trusts 127.0.0.1, which is where the client connects from
+        try:
+            response = yield self._attempt(
+                "proxied_user", "abc", {"X-Forwarded-Proto": "https"}
+            )
+            self.assertEqual(response.code, 302)
+
+            cookie = self._session_cookie(response)
+            self.assertIsNotNone(cookie)
+            self.assertIn("Secure", cookie)
+        finally:
+            settings.COOKIE_SECURE = False
+            database.delete_login("proxied_user")
+
+    @gen_test
+    def test_an_untrusted_peer_cannot_assert_https(self):
+        """A caller outside TRUSTED_PROXY_CIDRS gets no say in the scheme."""
+        database.add_login("spoofing_user", "abc", sysop=True)
+        settings.COOKIE_SECURE = True
+        original = settings.TRUSTED_PROXY_CIDRS
+        # 127.0.0.1, where the test client connects from, is no longer trusted.
+        settings.TRUSTED_PROXY_CIDRS = ["10.0.0.0/8"]
+        trusted_proxy.reload_extractor()
+        try:
+            response = yield self._attempt(
+                "spoofing_user", "abc", {"X-Forwarded-Proto": "https"}
+            )
+            self.assertEqual(response.code, 400)
+            self.assertIn(b"plain HTTP", response.body)
+        finally:
+            settings.TRUSTED_PROXY_CIDRS = original
+            trusted_proxy.reload_extractor()
+            settings.COOKIE_SECURE = False
+            database.delete_login("spoofing_user")

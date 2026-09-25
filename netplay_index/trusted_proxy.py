@@ -88,6 +88,34 @@ class TrustedProxyIpExtractor:
 
         return remote_ip.compressed
 
+    def extract_scheme(self, request):
+        """Return the scheme the client actually used.
+
+        ``request.protocol`` only describes the last hop into Tornado. When a
+        reverse proxy terminates TLS and forwards over loopback, that hop is
+        plain HTTP even though the browser used HTTPS, so the forwarded header
+        is the only source of truth -- and it may only be believed when the
+        immediate peer is a configured proxy. Same rule as the client IP
+        extraction above, and for the same reason: an untrusted caller must not
+        be able to talk its way into a trusted state by adding a header.
+
+        Tornado's own ``xheaders=True`` would do part of this, but it also
+        switches on unconditional ``X-Forwarded-For`` handling, which would let
+        a caller forge its address and slip past the per-IP session and login
+        limits. Resolving the scheme here keeps that decision in one place.
+        """
+        remote_ip = _parse_ip(request.remote_ip)
+
+        if remote_ip is not None and self._is_trusted_proxy(remote_ip):
+            forwarded = request.headers.get("X-Forwarded-Proto")
+            if forwarded:
+                # Leftmost entry is the original client's scheme.
+                scheme = forwarded.split(",")[0].strip().lower()
+                if scheme in ("http", "https"):
+                    return scheme
+
+        return request.protocol
+
 
 _EXTRACTOR = None
 
@@ -114,6 +142,11 @@ def get_client_ip(request):
 def get_trusted_public_ip(request):
     """Return the trusted public client IP or None"""
     return get_extractor().extract(request, require_public=True)
+
+
+def get_request_scheme(request):
+    """Return the scheme the client used, honouring proxies only when trusted"""
+    return get_extractor().extract_scheme(request)
 
 
 def is_public_ip(value):
