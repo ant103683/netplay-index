@@ -28,9 +28,7 @@ GEOIP_CACHE_TTL_SECONDS = int(
 )
 
 REGION_CATALOG_PATH = os.environ.get("REGION_CATALOG_PATH", "region_catalog.json")
-REGION_OVERRIDES_PATH = os.environ.get(
-    "REGION_OVERRIDES_PATH", "region_overrides.json"
-)
+REGION_OVERRIDES_PATH = os.environ.get("REGION_OVERRIDES_PATH", "region_overrides.json")
 
 _trusted_proxy_value = os.environ.get("TRUSTED_PROXY_CIDRS", "127.0.0.1/32,::1/128")
 TRUSTED_PROXY_CIDRS = [

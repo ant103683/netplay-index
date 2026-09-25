@@ -18,8 +18,8 @@ def _normalize_alias(value):
     if value is None:
         return None
 
-    return "".join(str(value).strip().casefold().split()).replace("-", "").replace(
-        "_", ""
+    return (
+        "".join(str(value).strip().casefold().split()).replace("-", "").replace("_", "")
     )
 
 
@@ -60,7 +60,9 @@ class RegionCatalog:
                 "id": self.default_unknown,
                 "display": "未知",
             }
-            self._alias_map[_normalize_alias(self.default_unknown)] = self.default_unknown
+            self._alias_map[
+                _normalize_alias(self.default_unknown)
+            ] = self.default_unknown
 
     def match_alias(self, value):
         normalized = _normalize_alias(value)
@@ -110,7 +112,9 @@ class RegionOverrides:
                     if re.search(pattern, room_name, flags=re.IGNORECASE):
                         return region
                 except re.error:
-                    LOGGER.warning("Ignoring invalid room-name override regex %r", pattern)
+                    LOGGER.warning(
+                        "Ignoring invalid room-name override regex %r", pattern
+                    )
 
         return None
 
@@ -189,7 +193,12 @@ class RegionResolver:
         )
 
         return self._build_resolution(
-            session, request_public_ip, override_region, "override", "manual_override", 1.0
+            session,
+            request_public_ip,
+            override_region,
+            "override",
+            "manual_override",
+            1.0,
         )
 
     def _apply_geoip_provider(self, ip, session, request_public_ip, source):

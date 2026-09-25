@@ -71,7 +71,9 @@ class TrustedProxyIpExtractor:
                 self._extract_from_x_forwarded_for(
                     request.headers.get("X-Forwarded-For"), require_public
                 ),
-                self._extract_from_header(request.headers.get("X-Real-IP"), require_public),
+                self._extract_from_header(
+                    request.headers.get("X-Real-IP"), require_public
+                ),
             ]
 
             for value in header_candidates:

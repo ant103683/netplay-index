@@ -130,7 +130,9 @@ def build_geoip_providers():
 
     if settings.GEOIP_CITY_DATABASE_PATH:
         try:
-            providers.append(MaxMindCityGeoIpProvider(settings.GEOIP_CITY_DATABASE_PATH))
+            providers.append(
+                MaxMindCityGeoIpProvider(settings.GEOIP_CITY_DATABASE_PATH)
+            )
         except FileNotFoundError:
             pass
 
