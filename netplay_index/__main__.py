@@ -56,6 +56,13 @@ def make_app():
         ],
         cookie_secret=os.urandom(32),
         xsrf_cookies=True,
+        # The _xsrf cookie is a CSRF token, not a credential, so it gets the
+        # flags that cost nothing but deliberately not "secure". Marking it
+        # Secure would stop the browser sending it over plain HTTP, and the
+        # XSRF check runs before the handler body -- so an operator on a
+        # cleartext deployment would get an opaque "XSRF cookie does not match"
+        # 403 instead of the explicit message login.py renders.
+        xsrf_cookie_kwargs={"httponly": True, "samesite": "Strict"},
         static_path=os.path.join(os.path.dirname(__file__), "static"),
     )
 

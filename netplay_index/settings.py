@@ -43,3 +43,18 @@ LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO")
 
 # How long every single login attempt should take in seconds
 LOGIN_ATTEMPT_DELAY = 1
+
+# Send the administrator session cookie only over HTTPS.
+#
+# Leave this on wherever TLS terminates. Turning it off is a deliberate
+# downgrade for a console that is still served in the clear: a browser will not
+# return a Secure cookie over plain HTTP, so the session simply never
+# establishes and every login looks like a wrong password.
+COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "1") == "1"
+
+# Failed administrator logins tolerated from one client IP inside the window
+# below. Past that the IP is answered with 429 until the window rolls forward.
+LOGIN_MAX_FAILURES = int(os.environ.get("LOGIN_MAX_FAILURES", "10"))
+LOGIN_FAILURE_WINDOW_SECONDS = int(
+    os.environ.get("LOGIN_FAILURE_WINDOW_SECONDS", "300")
+)

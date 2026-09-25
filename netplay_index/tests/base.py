@@ -12,6 +12,7 @@ import netplay_index.settings as settings
 import netplay_index.sessions as sessions
 
 import netplay_index.database as database
+from netplay_index.login import throttle
 
 
 class NetPlayIndexTest(AsyncHTTPTestCase):
@@ -20,6 +21,10 @@ class NetPlayIndexTest(AsyncHTTPTestCase):
     def get_app(self):
         # This greatly speeds up running tests
         settings.LOGIN_ATTEMPT_DELAY = 0
+        # Tests speak plain HTTP, so a Secure cookie would never come back and
+        # every login would be refused by the cleartext guard in login.py.
+        # Tests that exercise that guard turn it back on themselves.
+        settings.COOKIE_SECURE = False
         settings.REGION_CATALOG_PATH = "testdata/region_catalog.json"
         settings.REGION_OVERRIDES_PATH = "testdata/region_overrides.json"
         settings.GEOIP_STATIC_MAP_PATH = "testdata/geoip_static_map.json"
@@ -28,6 +33,7 @@ class NetPlayIndexTest(AsyncHTTPTestCase):
         sessions.SESSIONS.clear()
         sessions.HOSTS.clear()
         sessions.REGIONS.clear()
+        throttle.clear_all()
         app = netplay_index.make_app()
         database.geoip_cache_clear()
         region_resolver.reload_resolver()

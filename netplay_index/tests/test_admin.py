@@ -9,6 +9,8 @@ from netplay_index.tests.base import NetPlayIndexTest
 
 import netplay_index.database as database
 import netplay_index.sessions as sessions
+import netplay_index.settings as settings
+from netplay_index.login import throttle
 
 
 def _get_xsrf(body, action):
@@ -413,3 +415,101 @@ class AdminBansTest(NetPlayIndexTest):
         self.assertEqual(post.code, 200)
 
         database.delete_login("test_user")
+
+
+class LoginHardeningTest(NetPlayIndexTest):
+    """Session cookie flags and failed-attempt throttling"""
+
+    @staticmethod
+    def _xsrf(body):
+        return BeautifulSoup(body, "html.parser").find(attrs={"name": "_xsrf"})["value"]
+
+    async def _attempt(self, username, password):
+        """Post one login attempt and hand back the raw response."""
+        page = await self.http_client.fetch(self.get_url("/login"))
+        xsrf = self._xsrf(page.body)
+        return await self.http_client.fetch(
+            self.get_url("/login"),
+            method="POST",
+            follow_redirects=False,
+            raise_error=False,
+            headers={"Cookie": "_xsrf={}".format(xsrf)},
+            body="_xsrf={}&username={}&password={}".format(xsrf, username, password),
+        )
+
+    @staticmethod
+    def _session_cookie(response):
+        for value in response.headers.get_list("Set-Cookie"):
+            if value.startswith("logged_in="):
+                return value
+        return None
+
+    @gen_test
+    def test_session_cookie_carries_hardening_flags(self):
+        database.add_login("flag_user", "abc", sysop=True)
+
+        response = yield self._attempt("flag_user", "abc")
+        self.assertEqual(response.code, 302)
+
+        cookie = self._session_cookie(response)
+        self.assertIsNotNone(cookie)
+        self.assertIn("HttpOnly", cookie)
+        self.assertIn("SameSite=Strict", cookie)
+
+        database.delete_login("flag_user")
+
+    @gen_test
+    def test_repeated_failures_are_throttled(self):
+        database.add_login("throttle_user", "abc", sysop=True)
+        original = settings.LOGIN_MAX_FAILURES
+        settings.LOGIN_MAX_FAILURES = 3
+        try:
+            for _ in range(3):
+                response = yield self._attempt("throttle_user", "wrong")
+                self.assertEqual(response.code, 403)
+
+            response = yield self._attempt("throttle_user", "wrong")
+            self.assertEqual(response.code, 429)
+            self.assertIn("Retry-After", response.headers)
+
+            # The right password is refused too while the window is open.
+            response = yield self._attempt("throttle_user", "abc")
+            self.assertEqual(response.code, 429)
+        finally:
+            settings.LOGIN_MAX_FAILURES = original
+            throttle.clear_all()
+            database.delete_login("throttle_user")
+
+    @gen_test
+    def test_a_successful_login_clears_the_failure_count(self):
+        database.add_login("reset_user", "abc", sysop=True)
+        original = settings.LOGIN_MAX_FAILURES
+        settings.LOGIN_MAX_FAILURES = 3
+        try:
+            for _ in range(2):
+                response = yield self._attempt("reset_user", "wrong")
+                self.assertEqual(response.code, 403)
+
+            response = yield self._attempt("reset_user", "abc")
+            self.assertEqual(response.code, 302)
+
+            # The counter is back to zero, so two more failures stay under the cap.
+            for _ in range(2):
+                response = yield self._attempt("reset_user", "wrong")
+                self.assertEqual(response.code, 403)
+        finally:
+            settings.LOGIN_MAX_FAILURES = original
+            throttle.clear_all()
+            database.delete_login("reset_user")
+
+    @gen_test
+    def test_cleartext_login_is_refused_when_cookie_secure_is_on(self):
+        database.add_login("cleartext_user", "abc", sysop=True)
+        settings.COOKIE_SECURE = True
+        try:
+            response = yield self._attempt("cleartext_user", "abc")
+            self.assertEqual(response.code, 400)
+            self.assertIn(b"plain HTTP", response.body)
+        finally:
+            settings.COOKIE_SECURE = False
+            database.delete_login("cleartext_user")
