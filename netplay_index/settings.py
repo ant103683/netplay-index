@@ -17,7 +17,7 @@ VALID_REGIONS = ["AF", "CN", "EA", "EU", "NA", "OC", "SA"]
 SESSION_MAX_STRING_LENGTH = 64
 
 # The maximum amount of sessions a single host can have simultaneously
-MAXIMUM_SESSIONS_PER_HOST = 5
+MAXIMUM_SESSIONS_PER_HOST = 128
 
 GEOIP_DATABASE_PATH = os.environ.get("GEOIP_DATABASE_PATH", "GeoLite2-Country.mmdb")
 GEOIP_CITY_DATABASE_PATH = os.environ.get("GEOIP_CITY_DATABASE_PATH")

@@ -1,6 +1,7 @@
 """Checks whether the API functions properly"""
 
 import json
+from unittest.mock import patch
 
 import tornado.util
 from tornado.testing import gen_test
@@ -75,6 +76,41 @@ class ListTest(NetPlayIndexTest):
                 )
             },
         )
+
+
+class DedicatedAddressTest(NetPlayIndexTest):
+    def test_public_v4_uses_proxy_policy_not_query(self):
+        response = self.fetch(
+            "/v0/address?ip=1.1.1.1", headers={"X-Real-IP": "8.8.8.8"}
+        )
+        self.assertEqual(
+            json.loads(response.body),
+            {"status": "OK", "ipv4": "8.8.8.8", "room_limit": 128},
+        )
+        self.assertIn("no-store", response.headers["Cache-Control"])
+        mapped = self.fetch("/v0/address", headers={"X-Real-IP": "::ffff:8.8.4.4"})
+        self.assertEqual(json.loads(mapped.body)["ipv4"], "8.8.4.4")
+        for ip in [
+            "127.0.0.1",
+            "10.1.1.2",
+            "100.64.1.1",
+            "::ffff:10.0.0.1",
+            "2606:4700:4700::1111",
+            "ff02::1",
+            "224.0.0.1",
+        ]:
+            response = self.fetch("/v0/address", headers={"X-Real-IP": ip})
+            self.assertIsNone(json.loads(response.body)["ipv4"])
+            self.assertEqual(json.loads(response.body)["status"], "NO_PUBLIC_IPV4")
+
+    def test_untrusted_forwarder_cannot_supply_public_address(self):
+        from netplay_index import trusted_proxy
+
+        self.addCleanup(trusted_proxy.reload_extractor)
+        with patch.object(settings, "TRUSTED_PROXY_CIDRS", []):
+            trusted_proxy.reload_extractor()
+            response = self.fetch("/v0/address", headers={"X-Forwarded-For": "8.8.8.8"})
+            self.assertIsNone(json.loads(response.body)["ipv4"])
 
 
 class SessionAddTest(NetPlayIndexTest):
@@ -165,11 +201,11 @@ class SessionAddTest(NetPlayIndexTest):
 
     @gen_test
     def test_max_sessions(self):
-        """Valid request with all required parameters"""
-
-        for _ in range(0, settings.MAXIMUM_SESSIONS_PER_HOST):
+        """A single server can list the full room plan, up to the shared cap."""
+        for index in range(settings.MAXIMUM_SESSIONS_PER_HOST):
             response = yield self.http_client.fetch(
-                self.build_url(), headers={"X-Real-IP": "1.1.1.1"}
+                self.build_url(name=f"BT3-{index + 1}", port=2626 + index),
+                headers={"X-Real-IP": "1.1.1.1"},
             )
             self.assertEqual(response.code, 200)
 
@@ -181,6 +217,10 @@ class SessionAddTest(NetPlayIndexTest):
             "TOO_MANY_SESSIONS",
             {"request": self.build_url(), "headers": {"X-Real-IP": "1.1.1.1"}},
         )
+        other = yield self.http_client.fetch(
+            self.build_url(), headers={"X-Real-IP": "8.8.4.4"}
+        )
+        self.assertEqual(json.loads(other.body)["status"], "OK")
 
     @gen_test
     def test_request_ip_geoip_resolution(self):

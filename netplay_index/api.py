@@ -1,5 +1,6 @@
 """Handle API requests"""
 
+import ipaddress
 import logging
 import re
 import time
@@ -15,6 +16,19 @@ import netplay_index.metrics as metrics
 
 LAST_SESSION_CLEANUP = 0
 LOGGER = logging.getLogger(__name__)
+
+
+def _public_ipv4(value):
+    """Use the same client as the quota check, including dual-stack listeners."""
+    try:
+        address = ipaddress.ip_address(value)
+    except (ValueError, TypeError):
+        return None
+    if address.version == 6:
+        address = address.ipv4_mapped
+    if address and address.is_global and not address.is_multicast:
+        return str(address)
+    return None
 
 
 def _cleanup_sessions():
@@ -61,6 +75,18 @@ class Handler(RequestHandler):
         session["geoip_cache_hit"] = resolution.geoip_cache_hit
 
         return resolution
+
+    def address(self):
+        """Report only the caller's address, using the existing trusted proxy policy."""
+        self.set_header("Cache-Control", "private, no-store")
+        address = _public_ipv4(get_ip(self))
+        self.write(
+            {
+                "status": "OK" if address else "NO_PUBLIC_IPV4",
+                "ipv4": address,
+                "room_limit": settings.MAXIMUM_SESSIONS_PER_HOST,
+            }
+        )
 
     def session_add(self):
         """Adds a new session"""
@@ -272,6 +298,7 @@ class Handler(RequestHandler):
             return
 
         actions = {
+            "address": self.address,
             "session/add": self.session_add,
             "session/remove": self.session_remove,
             "session/active": self.session_active,
