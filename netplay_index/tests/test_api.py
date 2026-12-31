@@ -56,7 +56,7 @@ class ListTest(NetPlayIndexTest):
     def test_valid_request(self):
         response = yield self.http_client.fetch(
             self.get_url(
-                "/v0/list?name=server&region=guangdong&version=5.0-666&password=1&in_game=0&game=some"
+                "/v0/list?netplay_version=1001&name=server&region=guangdong&version=5.0-666&password=1&in_game=0&game=some"
             )
         )
         self.assertEqual(response.code, 200)
@@ -72,7 +72,7 @@ class ListTest(NetPlayIndexTest):
             "PARSE_ERROR",
             {
                 "request": self.get_url(
-                    "/v0/list?name=foo&region=guangdong&version=5.0-666&password=bad&in_game=bad&game=foo"
+                    "/v0/list?netplay_version=1001&name=foo&region=guangdong&version=5.0-666&password=bad&in_game=bad&game=foo"
                 )
             },
         )
@@ -130,7 +130,7 @@ class SessionAddTest(NetPlayIndexTest):
     ):
         """Return URL for testing purposes"""
         return self.get_url(
-            "/v0/session/add?name={}&region={}&game={}&in_game={}&password={}&player_count={}&server_id={}&version=5.0-666&method={}&port={}".format(
+            "/v0/session/add?netplay_version=1001&name={}&region={}&game={}&in_game={}&password={}&player_count={}&server_id={}&version=5.0-666&method={}&port={}".format(
                 name,
                 region,
                 game,
@@ -198,6 +198,26 @@ class SessionAddTest(NetPlayIndexTest):
         )
 
         database.blacklist_remove("nasty")
+
+    @gen_test
+    def test_simulation_versions(self):
+        for version in ["", "1000", "1001.0", "01001", "65536", "1001&netplay_version=1002"]:
+            for url in (self.build_url(), self.get_url("/v0/list?netplay_version=1001")):
+                yield self.bad_request(
+                    400,
+                    "BAD_NETPLAY_VERSION",
+                    {"request": url.replace("netplay_version=1001", "netplay_version=" + version)},
+                )
+        yield self.bad_request(400, "BAD_NETPLAY_VERSION", {"request": self.get_url("/v0/list")})
+        for label, number in [("1.0.9", 1001), ("1.0.10", 1001), ("1.0.9", 1002)]:
+            url = self.build_url().replace("5.0-666", label).replace(
+                "netplay_version=1001", f"netplay_version={number}"
+            )
+            yield self.http_client.fetch(url)
+        response = yield self.http_client.fetch(self.get_url("/v0/list?netplay_version=1001"))
+        rooms = json.loads(response.body)["sessions"]
+        self.assertEqual({r["version"] for r in rooms}, {"1.0.9", "1.0.10"})
+        self.assertEqual([r["netplay_version"] for r in rooms], [1001, 1001])
 
     @gen_test
     def test_max_sessions(self):
@@ -337,7 +357,7 @@ class SessionAddTest(NetPlayIndexTest):
         self.assertEqual(add_response.code, 200)
 
         list_response = yield self.http_client.fetch(
-            self.get_url("/v0/list?version=5.0-666&password=1&region=shanghai")
+            self.get_url("/v0/list?netplay_version=1001&version=5.0-666&password=1&region=shanghai")
         )
         self.assertEqual(list_response.code, 200)
 

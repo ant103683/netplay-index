@@ -88,6 +88,17 @@ class Handler(RequestHandler):
             }
         )
 
+    def _netplay_version(self):
+        # Version of the simulation contract, independent of the client label.
+        versions = self.get_arguments("netplay_version", strip=False)
+        if len(versions) == 1 and re.fullmatch(r"[1-9][0-9]{3,4}", versions[0]):
+            version = int(versions[0])
+            if 1001 <= version <= 65535:
+                return version
+        self.set_status(400)
+        self.write({"status": "BAD_NETPLAY_VERSION"})
+        return None
+
     def session_add(self):
         """Adds a new session"""
 
@@ -130,6 +141,10 @@ class Handler(RequestHandler):
             self.set_status(400)
             return
 
+        version = self._netplay_version()
+        if version is None:
+            return
+        new_session["netplay_version"] = version
         new_session["timestamp"] = time.time()
 
         try:
@@ -242,7 +257,13 @@ class Handler(RequestHandler):
         version = self.get_argument("version", default=None)
         in_game = self.get_argument("in_game", default=None)
 
-        filtered_sessions = sessions.get_public()
+        netplay = self._netplay_version()
+        if netplay is None:
+            return
+        filtered_sessions = [
+            room for room in sessions.get_public()
+            if room.get("netplay_version") == netplay
+        ]
 
         if name is not None:
             filtered_sessions = _filter_string(filtered_sessions, "name", name, True)
